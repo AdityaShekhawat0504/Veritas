@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 /**
- * Re-checks every assumption on the thesis against current reality, then
+ * Checks every assumption on the thesis against the web as of today, then
  * refreshes the server component so the new statuses + integrity score render.
  */
 export function CheckButton({ thesisId }: { thesisId: string }) {
@@ -56,6 +56,11 @@ export function CheckButton({ thesisId }: { thesisId: string }) {
         )}
         {checking ? "Checking…" : refreshing ? "Updating…" : "Check thesis now"}
       </button>
+      {checking && (
+        <span className="text-center text-xs text-ink-faint">
+          Searching the web for each assumption. This can take up to a minute.
+        </span>
+      )}
       {error && (
         <span className="text-xs text-contradicted">{error}</span>
       )}
