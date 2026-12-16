@@ -8,6 +8,7 @@ import type { ThesisWithRelations } from "./types";
 export interface CheckRunSummary {
   score: number;
   previousScore: number;
+  alerts: number;
   checked: number;
   failed: number;
   total: number;
@@ -48,7 +49,7 @@ export async function runThesisCheck(
   );
 
   const checked = results.filter((r) => "outcome" in r).length;
-  if (checked === 0) return { score: thesis.integrityScore, previousScore: thesis.integrityScore, checked: 0, failed: results.length, total: results.length };
+  if (checked === 0) return { score: thesis.integrityScore, previousScore: thesis.integrityScore, alerts: 0, checked: 0, failed: results.length, total: results.length };
 
   const recorded = await recordCheckRun(thesis.id, userId, results, trigger);
   if (!recorded) return null;

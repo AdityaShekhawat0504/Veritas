@@ -16,6 +16,8 @@ import type {
 import { computeIntegrityScore } from "./score";
 import { SAMPLE_THESES, buildSampleCreateData } from "./sampleTheses";
 import { decideQuota, startOfUtcDay, type QuotaDecision, type UsageKind } from "./quota";
+import { alertsForCheck } from "./alerts";
+import { nextCheckAt, type CheckFrequency, type SchedulableThesis } from "./scheduler";
 
 // Singleton — avoid exhausting connections under Next.js hot-reload.
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
@@ -79,6 +81,7 @@ export async function createThesis(
       horizon: input.horizon,
       conviction: input.conviction,
       integrityScore: initialScore,
+      nextCheckAt: nextCheckAt("WEEKLY", new Date()),
       decision: {
         create: { action: input.decision.action, sizing: input.decision.sizing },
       },
@@ -120,12 +123,15 @@ export async function recordCheckRun(
   userId: string,
   results: AssumptionCheckResult[],
   trigger: "MANUAL" | "SCHEDULED" = "MANUAL",
-): Promise<{ score: number; previousScore: number } | null> {
+): Promise<{ score: number; previousScore: number; alerts: number } | null> {
+  const threshold = await getScoreDropThreshold(userId);
   return prisma.$transaction(async (tx) => {
     const thesis = await tx.thesis.findFirst({
       where: { id: thesisId, userId },
       include: {
-        assumptions: { select: { id: true, criticality: true, status: true, overridden: true } },
+        assumptions: {
+          select: { id: true, text: true, criticality: true, status: true, overridden: true },
+        },
       },
     });
     if (!thesis) return null;
@@ -195,7 +201,41 @@ export async function recordCheckRun(
       }
     }
 
-    await tx.thesis.update({ where: { id: thesisId }, data: { integrityScore: score } });
+    await tx.thesis.update({
+      where: { id: thesisId },
+      data: {
+        integrityScore: score,
+        lastCheckedAt: now,
+        nextCheckAt: nextCheckAt(thesis.checkFrequency, now),
+      },
+    });
+
+    const snapshot = (status: (id: string) => AssumptionStatus) =>
+      thesis.assumptions.map((a) => ({
+        id: a.id,
+        text: a.text,
+        criticality: a.criticality as Criticality,
+        status: status(a.id),
+      }));
+    const alerts = alertsForCheck({
+      claim: thesis.claim,
+      before: snapshot((id) => owned.get(id)!.status as AssumptionStatus),
+      after: snapshot((id) => nextStatus.get(id)!),
+      previousScore,
+      score,
+      scoreDropThreshold: threshold,
+    });
+    for (const al of alerts) {
+      await tx.alert.create({
+        data: { userId, thesisId, type: al.type, message: al.message, data: al.data as Prisma.InputJsonValue },
+      });
+    }
+    if (alerts.length > 0) {
+      await tx.thesisEvent.create({
+        data: { thesisId, userId, type: "ALERTED", data: { types: alerts.map((a) => a.type) } },
+      });
+    }
+
     await tx.thesisEvent.create({
       data: {
         thesisId,
@@ -210,7 +250,7 @@ export async function recordCheckRun(
         },
       },
     });
-    return { score, previousScore };
+    return { score, previousScore, alerts: alerts.length };
   });
 }
 
@@ -318,13 +358,102 @@ export async function cloneSamplesForUser(userId: string): Promise<number | null
   return prisma.$transaction(
     async (tx) => {
       if ((await tx.thesis.count({ where: { userId } })) > 0) return null;
+      const firstCheck = nextCheckAt("WEEKLY", new Date());
       for (const sample of SAMPLE_THESES) {
-        await tx.thesis.create({ data: buildSampleCreateData(sample, userId) });
+        await tx.thesis.create({
+          data: { ...buildSampleCreateData(sample, userId), nextCheckAt: firstCheck },
+        });
       }
       return SAMPLE_THESES.length;
     },
     { isolationLevel: "Serializable" },
   );
+}
+
+// ---- Monitoring: schedule, alerts, settings ----
+
+/**
+ * Cron only: every thesis that may be due, across users, with just the fields
+ * the scheduler needs. Each one is then loaded with its owner's userId.
+ */
+export async function listScheduledTheses(now: Date): Promise<SchedulableThesis[]> {
+  return prisma.thesis.findMany({
+    where: {
+      checkFrequency: { not: "OFF" },
+      OR: [{ nextCheckAt: null }, { nextCheckAt: { lte: now } }],
+    },
+    select: { id: true, userId: true, checkFrequency: true, nextCheckAt: true },
+    orderBy: { nextCheckAt: "asc" },
+    take: 500,
+  });
+}
+
+/**
+ * Claim a due thesis before checking it: moves nextCheckAt forward only if it
+ * still has the value we read, so two overlapping runs cannot check it twice.
+ */
+export async function claimThesisForCheck(t: SchedulableThesis, now: Date): Promise<boolean> {
+  const { count } = await prisma.thesis.updateMany({
+    where: { id: t.id, userId: t.userId, nextCheckAt: t.nextCheckAt },
+    data: { nextCheckAt: nextCheckAt(t.checkFrequency, now) },
+  });
+  return count === 1;
+}
+
+export async function setCheckFrequency(
+  userId: string,
+  thesisId: string,
+  frequency: CheckFrequency,
+): Promise<boolean> {
+  const { count } = await prisma.thesis.updateMany({
+    where: { id: thesisId, userId },
+    data: { checkFrequency: frequency, nextCheckAt: nextCheckAt(frequency, new Date()) },
+  });
+  return count === 1;
+}
+
+export async function getScoreDropThreshold(userId: string): Promise<number> {
+  const s = await prisma.userSettings.findUnique({ where: { userId } });
+  return s?.scoreDropThreshold ?? 10;
+}
+
+export async function getSettings(userId: string) {
+  return (
+    (await prisma.userSettings.findUnique({ where: { userId } })) ?? {
+      userId,
+      emailAlerts: true,
+      scoreDropThreshold: 10,
+      weeklyDigest: false,
+    }
+  );
+}
+
+export async function updateSettings(
+  userId: string,
+  data: { scoreDropThreshold?: number; emailAlerts?: boolean; weeklyDigest?: boolean },
+) {
+  return prisma.userSettings.upsert({
+    where: { userId },
+    create: { userId, ...data },
+    update: data,
+  });
+}
+
+export async function listAlerts(userId: string) {
+  return prisma.alert.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    include: { thesis: { select: { id: true, claim: true, actor: true } } },
+  });
+}
+
+export async function unreadAlertCount(userId: string): Promise<number> {
+  return prisma.alert.count({ where: { userId, readAt: null } });
+}
+
+export async function markAlertsRead(userId: string): Promise<void> {
+  await prisma.alert.updateMany({ where: { userId, readAt: null }, data: { readAt: new Date() } });
 }
 
 // ---- Usage and quotas ----
