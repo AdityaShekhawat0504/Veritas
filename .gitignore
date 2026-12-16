@@ -28,3 +28,4 @@ Veritas The Idea, Honestly Assessed.md
 
 # TypeScript build cache
 tsconfig.tsbuildinfo
+.next-build/
