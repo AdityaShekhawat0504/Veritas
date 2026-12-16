@@ -63,7 +63,7 @@ Hard rules:
 Reply in EXACTLY this format, three lines, nothing else:
 STATUS: <holding|weakening|contradicted>
 CONFIDENCE: <LOW|MEDIUM|HIGH>
-REASON: <one or two sentences with the key facts, dates and numbers, cited inline>`;
+REASON: <at most two sentences and 50 words: the key facts, dates and numbers, cited inline>`;
 
 /** Wraps a single assumption + its thesis context as the user turn for a check. */
 export function checkUserPrompt(input: {

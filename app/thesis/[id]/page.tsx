@@ -111,7 +111,7 @@ function AssumptionRow({ a, thesisId }: { a: Assumption; thesisId: string }) {
           <CriticalityTag criticality={a.criticality} />
           <CategoryTag category={a.category} />
           {a.overridden && <OverriddenBadge />}
-          {!a.overridden && a.lastChecked && !a.verified && <UnverifiedBadge />}
+          {!a.overridden && latestAuto && !latestAuto.verified && <UnverifiedBadge />}
         </div>
         <StatusChip status={a.status} />
       </div>
