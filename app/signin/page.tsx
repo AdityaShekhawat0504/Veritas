@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
 
-export const metadata = { title: "Sign in · Veritas IC" };
+export const metadata = { title: "Sign in · Veritas" };
 
 export default async function SignInPage() {
   // Already signed in? Skip the gate.

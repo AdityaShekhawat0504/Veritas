@@ -5,7 +5,7 @@ import { UserMenu } from "@/components/UserMenu";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Veritas IC",
+  title: "Veritas",
   description: "Turn an investment memo into a structured, monitorable thesis.",
 };
 

@@ -4,7 +4,7 @@ Live: https://veritas-rose-beta.vercel.app
 
 Turn an investment memo into a structured, monitorable **thesis**.
 
-Veritas IC reads a memo written in plain language and decomposes it into the core
+Veritas reads a memo written in plain language and decomposes it into the core
 claim, the assumptions it rests on (ranked by how load-bearing they are), and the
 evidence behind each. It then checks every assumption against current reality and
 shows a **thesis-integrity score** that drops when assumptions break — plus a
