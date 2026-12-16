@@ -8,6 +8,7 @@ import { Sparkline } from "@/components/Sparkline";
 import { MismatchBanner } from "@/components/MismatchBanner";
 import { CheckButton } from "@/components/CheckButton";
 import { OverrideControl } from "@/components/OverrideControl";
+import { FrequencySelect } from "@/components/FrequencySelect";
 import {
   StatusChip,
   CriticalityTag,
@@ -243,6 +244,14 @@ export default async function ThesisDetailPage({
           </div>
           <div className="w-full">
             <CheckButton thesisId={thesis.id} />
+          </div>
+          <div className="w-full border-t border-border pt-3">
+            <FrequencySelect thesisId={thesis.id} value={thesis.checkFrequency} />
+            <p className="mt-1.5 text-[11px] text-ink-faint">
+              {thesis.checkFrequency === "OFF" || !thesis.nextCheckAt
+                ? "Automatic checks are off."
+                : `Next automatic check ${fmtDate(thesis.nextCheckAt)}.`}
+            </p>
           </div>
         </div>
       </div>
