@@ -5,11 +5,12 @@
 // Never auto-seeded into a real user's dashboard (v1 rule).
 
 import { computeIntegrityScore } from "./score";
-import type { AssumptionStatus, Criticality } from "./types";
+import type { AssumptionCategory, AssumptionStatus, Criticality } from "./types";
 
 export interface SampleAssumption {
   text: string;
   criticality: Criticality;
+  category: AssumptionCategory;
   status: AssumptionStatus;
   reason?: string;
   source?: string;
@@ -44,6 +45,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Automotive gross margin troughs and recovers as price cuts end and cost-per-vehicle falls.",
         criticality: "critical",
+        category: "COMPANY",
         status: "contradicted",
         reason:
           "Auto gross margin ex-credits fell again last quarter; management guided to further price actions, not recovery.",
@@ -57,6 +59,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Robotaxi / FSD optionality begins to be priced into the multiple within 12 months.",
         criticality: "critical",
+        category: "VALUATION",
         status: "weakening",
         reason:
           "Robotaxi event slipped and regulatory approval timelines remain unspecified, pushing the catalyst right.",
@@ -69,6 +72,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Energy storage becomes a material second growth engine.",
         criticality: "critical",
+        category: "COMPANY",
         status: "holding",
         reason: "Storage deployments hit a record and gross margin there is expanding.",
         source: "Q1 earnings",
@@ -80,6 +84,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Regulatory-credit revenue stays a tailwind near term.",
         criticality: "supporting",
+        category: "REGULATORY",
         status: "holding",
         daysSinceChecked: 2,
         evidence: [{ text: "Credit sales steady q/q.", source: "10-Q" }],
@@ -99,6 +104,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "GLP-1 (tirzepatide) demand continues to outstrip available supply through 2026.",
         criticality: "critical",
+        category: "INDUSTRY",
         status: "holding",
         reason: "Scripts still supply-constrained; demand signals remain well above capacity.",
         source: "IQVIA script data",
@@ -110,6 +116,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Manufacturing capacity expansions come online roughly on schedule.",
         criticality: "critical",
+        category: "COMPANY",
         status: "weakening",
         reason: "New site ramp is running a quarter or two behind the original timeline.",
         source: "Capex update",
@@ -121,6 +128,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Oral GLP-1 (orforglipron) data stays competitive on efficacy and tolerability.",
         criticality: "supporting",
+        category: "COMPANY",
         status: "holding",
         daysSinceChecked: 5,
         evidence: [{ text: "Phase 3 weight-loss readout in line with expectations.", source: "Press release" }],
@@ -128,6 +136,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Pricing and reimbursement pressure stays manageable.",
         criticality: "supporting",
+        category: "REGULATORY",
         status: "holding",
         daysSinceChecked: 5,
         evidence: [{ text: "Coverage expanding with employers; net price stable.", source: "Payer survey" }],
@@ -147,6 +156,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Membership renewal rates stay above 90% in core markets.",
         criticality: "critical",
+        category: "COMPANY",
         status: "holding",
         reason: "Renewal rate held at an all-time high in the latest quarter.",
         source: "Q3 release",
@@ -156,6 +166,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "Comparable sales growth stays positive excluding fuel and FX.",
         criticality: "critical",
+        category: "COMPANY",
         status: "holding",
         reason: "Adjusted comps remained solidly positive with strong traffic.",
         source: "Monthly sales",
@@ -165,6 +176,7 @@ export const SAMPLE_THESES: SampleThesis[] = [
       {
         text: "The recent membership-fee increase sticks without meaningful churn.",
         criticality: "supporting",
+        category: "COMPANY",
         status: "holding",
         daysSinceChecked: 9,
         evidence: [{ text: "Renewal trends unchanged post-increase.", source: "Earnings call" }],
@@ -200,6 +212,7 @@ export function buildSampleCreateData(sample: SampleThesis, userId: string) {
       create: sample.assumptions.map((a) => ({
         text: a.text,
         criticality: a.criticality,
+        category: a.category,
         status: a.status,
         reason: a.reason ?? null,
         source: a.source ?? null,

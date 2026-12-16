@@ -9,7 +9,9 @@ import type {
   Direction,
   Conviction,
   Criticality,
+  AssumptionCategory,
 } from "@/lib/types";
+import { CATEGORY_LABEL } from "@/components/badges";
 
 // ---- Editable draft model (client-only; adds keys + actor, nulls -> "") ----
 
@@ -18,6 +20,7 @@ type AssumptionDraft = {
   key: string;
   text: string;
   criticality: Criticality;
+  category: AssumptionCategory;
   evidence: EvidenceDraft[];
 };
 type ThesisDraft = {
@@ -54,6 +57,7 @@ function toDraft(d: DecomposedThesis, actor: string): ThesisDraft {
       key: uid(),
       text: a.text,
       criticality: a.criticality,
+      category: a.category ?? "OTHER",
       evidence: a.evidence.map((e) => ({
         key: uid(),
         text: e.text,
@@ -79,6 +83,7 @@ function toPayload(draft: ThesisDraft) {
       .map((a) => ({
         text: a.text.trim(),
         criticality: a.criticality,
+        category: a.category,
         evidence: a.evidence
           .filter((e) => e.text.trim().length > 0)
           .map((e) => ({ text: e.text.trim(), source: e.source.trim() || null })),
@@ -182,7 +187,7 @@ export default function NewThesisPage() {
             ...d,
             assumptions: [
               ...d.assumptions,
-              { key: uid(), text: "", criticality: "supporting", evidence: [] },
+              { key: uid(), text: "", criticality: "supporting", category: "OTHER", evidence: [] },
             ],
           }
         : d,
@@ -563,6 +568,22 @@ function AssumptionGroup({
               >
                 <option value="critical">Critical</option>
                 <option value="supporting">Supporting</option>
+              </select>
+              <select
+                value={a.category}
+                onChange={(e) =>
+                  patchAssumption(a.key, {
+                    category: e.target.value as AssumptionCategory,
+                  })
+                }
+                aria-label="Category"
+                className="mr-auto rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-muted focus:border-accent/50 focus:outline-none"
+              >
+                {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
               </select>
               <button
                 type="button"
