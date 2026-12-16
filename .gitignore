@@ -25,3 +25,6 @@ CLAUDE.md
 .env*
 !.env.example
 Veritas The Idea, Honestly Assessed.md
+
+# TypeScript build cache
+tsconfig.tsbuildinfo
