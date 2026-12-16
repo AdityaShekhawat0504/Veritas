@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Inter } from "next/font/google";
 import { auth } from "@/lib/auth";
+import { unreadAlertCount } from "@/lib/db";
 import { UserMenu } from "@/components/UserMenu";
 import { Logo } from "@/components/Logo";
 import "./globals.css";
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   const signedIn = !!session?.user;
+  const unread = session?.user?.id ? await unreadAlertCount(session.user.id) : 0;
 
   return (
     <html lang="en" className={inter.variable}>
@@ -32,6 +34,23 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     className="rounded-md px-3 py-1.5 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
                   >
                     Dashboard
+                  </Link>
+                  <Link
+                    href="/alerts"
+                    className="relative rounded-md px-3 py-1.5 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+                  >
+                    Alerts
+                    {unread > 0 && (
+                      <span className="ml-1.5 rounded-full bg-contradicted px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                        {unread}
+                      </span>
+                    )}
+                  </Link>
+                  <Link
+                    href="/settings"
+                    className="rounded-md px-3 py-1.5 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+                  >
+                    Settings
                   </Link>
                   <Link
                     href="/thesis/new"
