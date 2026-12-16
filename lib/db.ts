@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import { computeIntegrityScore } from "./score";
 import { SAMPLE_THESES, buildSampleCreateData } from "./sampleTheses";
+import { decideQuota, startOfUtcDay, type QuotaDecision, type UsageKind } from "./quota";
 
 // Singleton — avoid exhausting connections under Next.js hot-reload.
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
@@ -160,16 +161,55 @@ export async function userHasTheses(userId: string): Promise<boolean> {
 
 /**
  * Clone the demo sample theses into the user's own account (the "Load samples"
- * action). No-op-safe to call, but the caller should gate on an empty dashboard.
- * Returns the number of theses created.
+ * action), only if the dashboard is empty. The emptiness check and the inserts
+ * run in one serializable transaction, so a double click cannot clone twice.
+ * Returns the number of theses created, or null if the user already had theses.
  */
-export async function cloneSamplesForUser(userId: string): Promise<number> {
-  await prisma.$transaction(
-    SAMPLE_THESES.map((sample) =>
-      prisma.thesis.create({ data: buildSampleCreateData(sample, userId) }),
-    ),
+export async function cloneSamplesForUser(userId: string): Promise<number | null> {
+  return prisma.$transaction(
+    async (tx) => {
+      if ((await tx.thesis.count({ where: { userId } })) > 0) return null;
+      for (const sample of SAMPLE_THESES) {
+        await tx.thesis.create({ data: buildSampleCreateData(sample, userId) });
+      }
+      return SAMPLE_THESES.length;
+    },
+    { isolationLevel: "Serializable" },
   );
-  return SAMPLE_THESES.length;
+}
+
+// ---- Usage and quotas ----
+
+export interface UsageEntry {
+  kind: UsageKind;
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  webSearchCalls?: number;
+  countsTowardQuota?: boolean;
+}
+
+export async function logUsage(userId: string, entries: UsageEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  await prisma.usageLog.createMany({
+    data: entries.map((e) => ({
+      userId,
+      kind: e.kind,
+      model: e.model,
+      inputTokens: e.inputTokens ?? 0,
+      outputTokens: e.outputTokens ?? 0,
+      webSearchCalls: e.webSearchCalls ?? 0,
+      countsTowardQuota: e.countsTowardQuota ?? true,
+    })),
+  });
+}
+
+/** Whether the user may run one more operation of this kind today. */
+export async function checkQuota(userId: string, kind: UsageKind): Promise<QuotaDecision> {
+  const used = await prisma.usageLog.count({
+    where: { userId, kind, countsTowardQuota: true, createdAt: { gte: startOfUtcDay() } },
+  });
+  return decideQuota(kind, used);
 }
 
 export { prisma };

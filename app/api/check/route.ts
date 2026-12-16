@@ -4,7 +4,8 @@
 
 import { NextResponse } from "next/server";
 import { requireUserId } from "@/lib/auth";
-import { getThesisById, applyCheckResults } from "@/lib/db";
+import { getThesisById, applyCheckResults, checkQuota, logUsage } from "@/lib/db";
+import { checkBody, parseBody } from "@/lib/validation";
 import type { AssumptionCheckUpdate } from "@/lib/db";
 import { checkAssumption } from "@/lib/check";
 
@@ -17,17 +18,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   }
 
-  let thesisId: unknown;
-  try {
-    const body = await req.json();
-    thesisId = body?.thesisId;
-  } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  const { data, error } = await parseBody(req, checkBody);
+  if (error !== undefined) {
+    return NextResponse.json({ error }, { status: 400 });
   }
-
-  if (typeof thesisId !== "string" || thesisId.trim().length === 0) {
-    return NextResponse.json({ error: "A thesisId is required." }, { status: 400 });
-  }
+  const { thesisId } = data;
 
   const thesis = await getThesisById(thesisId, userId);
   if (!thesis) {
@@ -38,6 +33,11 @@ export async function POST(req: Request) {
       { error: "This thesis has no assumptions to check." },
       { status: 400 },
     );
+  }
+
+  const quota = await checkQuota(userId, "CHECK");
+  if (!quota.allowed) {
+    return NextResponse.json({ error: quota.message }, { status: 429 });
   }
 
   // Check every assumption in parallel. Settle rather than fail-fast: an
@@ -52,16 +52,22 @@ export async function POST(req: Request) {
         assumption: { text: a.text, criticality: a.criticality },
         evidence: a.evidence.map((e) => ({ text: e.text, source: e.source })),
       });
-      return { assumptionId: a.id, ...result } satisfies AssumptionCheckUpdate;
+      return { assumptionId: a.id, ...result };
     }),
   );
 
   const updates = settled
     .filter(
-      (s): s is PromiseFulfilledResult<AssumptionCheckUpdate> =>
+      (s): s is PromiseFulfilledResult<Awaited<ReturnType<typeof checkAssumption>> & { assumptionId: string }> =>
         s.status === "fulfilled",
     )
     .map((s) => s.value);
+
+  // One quota unit per check run; every model call is logged with its usage.
+  await logUsage(
+    userId,
+    updates.map((u, i) => ({ kind: "CHECK" as const, ...u.usage, countsTowardQuota: i === 0 })),
+  );
 
   if (updates.length === 0) {
     return NextResponse.json(
@@ -71,7 +77,13 @@ export async function POST(req: Request) {
   }
 
   try {
-    const updated = await applyCheckResults(thesisId, userId, updates);
+    const updated = await applyCheckResults(
+      thesisId,
+      userId,
+      updates.map(({ assumptionId, status, reason, source }): AssumptionCheckUpdate => ({
+        assumptionId, status, reason, source,
+      })),
+    );
     if (!updated) {
       return NextResponse.json({ error: "Thesis not found." }, { status: 404 });
     }
