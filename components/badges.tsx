@@ -1,10 +1,70 @@
 // Small presentational badges/chips shared across screens.
 import type {
+  AssumptionCategory,
   AssumptionStatus,
+  CheckConfidence,
   Conviction,
   Criticality,
   Direction,
 } from "@/lib/types";
+
+export const CATEGORY_LABEL: Record<AssumptionCategory, string> = {
+  COMPANY: "Company",
+  INDUSTRY: "Industry",
+  MACRO: "Macro",
+  REGULATORY: "Regulatory",
+  VALUATION: "Valuation",
+  OTHER: "Other",
+};
+
+export function CategoryTag({ category }: { category: AssumptionCategory }) {
+  return (
+    <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-muted ring-1 ring-inset ring-border">
+      {CATEGORY_LABEL[category]}
+    </span>
+  );
+}
+
+export function ConfidenceBadge({ confidence }: { confidence: CheckConfidence }) {
+  const bars = { LOW: 1, MEDIUM: 2, HIGH: 3 }[confidence];
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted" title={`${confidence.toLowerCase()} confidence`}>
+      <span className="flex items-end gap-0.5" aria-hidden>
+        {[1, 2, 3].map((i) => (
+          <span
+            key={i}
+            className={`w-1 rounded-sm ${i <= bars ? "bg-ink-muted" : "bg-border-strong"}`}
+            style={{ height: 4 + i * 3 }}
+          />
+        ))}
+      </span>
+      <span className="capitalize">{confidence.toLowerCase()} confidence</span>
+    </span>
+  );
+}
+
+/** Shown when the latest check found no citable source. */
+export function UnverifiedBadge() {
+  return (
+    <span
+      className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-weakening ring-1 ring-inset ring-weakening/30"
+      title="No current source was found, so the status was not changed."
+    >
+      Unverified
+    </span>
+  );
+}
+
+export function OverriddenBadge() {
+  return (
+    <span
+      className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent ring-1 ring-inset ring-accent/30"
+      title="You set this status by hand. Automatic checks are recorded but do not replace it."
+    >
+      Your override
+    </span>
+  );
+}
 
 export function StatusChip({ status }: { status: AssumptionStatus }) {
   const map: Record<AssumptionStatus, { label: string; cls: string; dot: string }> = {

@@ -2,12 +2,22 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireUserId } from "@/lib/auth";
 import { getThesisById } from "@/lib/db";
-import type { Assumption } from "@/lib/types";
+import type { Assumption, AssumptionCheckEntry, Source } from "@/lib/types";
 import { ScoreDial } from "@/components/ScoreDial";
 import { Sparkline } from "@/components/Sparkline";
 import { MismatchBanner } from "@/components/MismatchBanner";
 import { CheckButton } from "@/components/CheckButton";
-import { StatusChip, CriticalityTag, DirectionBadge, ConvictionBadge } from "@/components/badges";
+import { OverrideControl } from "@/components/OverrideControl";
+import {
+  StatusChip,
+  CriticalityTag,
+  CategoryTag,
+  ConfidenceBadge,
+  UnverifiedBadge,
+  OverriddenBadge,
+  DirectionBadge,
+  ConvictionBadge,
+} from "@/components/badges";
 
 export const dynamic = "force-dynamic";
 
@@ -20,12 +30,88 @@ function fmtDate(d: Date | null): string {
   });
 }
 
-function AssumptionRow({ a }: { a: Assumption }) {
+function SourceList({ sources }: { sources: Source[] }) {
+  if (sources.length === 0) return null;
+  return (
+    <ul className="mt-2 flex flex-wrap gap-1.5">
+      {sources.map((src) => (
+        <li key={src.url}>
+          <a
+            href={src.url}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            title={src.url}
+            className="inline-flex max-w-[22rem] items-center gap-1 truncate rounded-md border border-border bg-surface-2 px-2 py-0.5 text-xs text-ink-muted transition-colors hover:border-accent/50 hover:text-accent"
+          >
+            <span className="truncate">{src.title}</span>
+            <span className="shrink-0 text-ink-faint">{new URL(src.url).hostname.replace(/^www\./, "")} ↗</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const KIND_LABEL: Record<AssumptionCheckEntry["kind"], string> = {
+  AUTO: "Web check",
+  OVERRIDE: "Your override",
+  FAILED: "Check failed",
+};
+
+function History({ entries }: { entries: AssumptionCheckEntry[] }) {
+  if (entries.length === 0) return null;
+  return (
+    <details className="group mt-3 border-t border-border pt-3">
+      <summary className="cursor-pointer list-none text-[10px] font-medium uppercase tracking-wider text-ink-faint hover:text-ink-muted">
+        <span className="group-open:hidden">▸</span>
+        <span className="hidden group-open:inline">▾</span> History · {entries.length}
+      </summary>
+      <ol className="mt-2 space-y-3 border-l border-border pl-4">
+        {entries.map((e) => (
+          <li key={e.id} className="relative">
+            <span className="absolute -left-[1.3rem] top-1.5 h-2 w-2 rounded-full bg-border-strong" />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-faint">
+              <span>{fmtDateTime(e.createdAt)}</span>
+              <span>·</span>
+              <span>{KIND_LABEL[e.kind]}</span>
+              {e.kind !== "FAILED" && <StatusChip status={e.status} />}
+              {e.kind === "AUTO" && e.confidence && <ConfidenceBadge confidence={e.confidence} />}
+              {e.kind === "AUTO" && !e.verified && <UnverifiedBadge />}
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">{e.reason}</p>
+            <SourceList sources={e.sources ?? []} />
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function fmtDateTime(d: Date): string {
+  return new Date(d).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function AssumptionRow({ a, thesisId }: { a: Assumption; thesisId: string }) {
+  const latestAuto = a.checks.find((c) => c.kind === "AUTO");
+  // An override is never silently replaced: show the newer check alongside it.
+  const disagreeing =
+    a.overridden && latestAuto && latestAuto.status !== a.status ? latestAuto : null;
+  const latestSources = !a.overridden && latestAuto ? latestAuto.sources ?? [] : [];
+
   return (
     <li className="rounded-xl border border-border bg-surface p-4">
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <CriticalityTag criticality={a.criticality} />
+          <CategoryTag category={a.category} />
+          {a.overridden && <OverriddenBadge />}
+          {!a.overridden && a.lastChecked && !a.verified && <UnverifiedBadge />}
         </div>
         <StatusChip status={a.status} />
       </div>
@@ -33,15 +119,27 @@ function AssumptionRow({ a }: { a: Assumption }) {
 
       {a.reason && (
         <p className="mt-2 text-sm text-ink-muted">
-          <span className="text-ink-faint">Assessment — </span>
+          <span className="text-ink-faint">{a.overridden ? "Your note — " : "Assessment — "}</span>
           {a.reason}
         </p>
+      )}
+      <SourceList sources={latestSources} />
+
+      {disagreeing && (
+        <div className="mt-3 rounded-lg border border-weakening/30 bg-weakening/5 p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <span>Latest web check ({fmtDate(disagreeing.createdAt)}) says</span>
+            <StatusChip status={disagreeing.status} />
+          </div>
+          <p className="mt-1 text-ink-muted">{disagreeing.reason}</p>
+          <SourceList sources={disagreeing.sources ?? []} />
+        </div>
       )}
 
       {a.evidence.length > 0 && (
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-[10px] font-medium uppercase tracking-wider text-ink-faint">
-            Evidence
+            Evidence in the memo
           </p>
           <ul className="mt-1.5 space-y-1.5">
             {a.evidence.map((e) => (
@@ -57,15 +155,25 @@ function AssumptionRow({ a }: { a: Assumption }) {
         </div>
       )}
 
-      <div className="mt-3 flex items-center gap-3 text-xs text-ink-faint">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-faint">
         <span>Checked {fmtDate(a.lastChecked)}</span>
-        {a.source && (
+        {!a.overridden && a.confidence && (
           <>
             <span>·</span>
-            <span>Source: {a.source}</span>
+            <ConfidenceBadge confidence={a.confidence} />
           </>
         )}
+        <span className="ml-auto">
+          <OverrideControl
+            thesisId={thesisId}
+            assumptionId={a.id}
+            status={a.status}
+            overridden={a.overridden}
+          />
+        </span>
       </div>
+
+      <History entries={a.checks} />
     </li>
   );
 }
@@ -154,7 +262,7 @@ export default async function ThesisDetailPage({
         </div>
         <ul className="mt-3 space-y-3">
           {critical.map((a) => (
-            <AssumptionRow key={a.id} a={a} />
+            <AssumptionRow key={a.id} a={a} thesisId={thesis.id} />
           ))}
           {critical.length === 0 && (
             <li className="text-sm text-ink-faint">None.</li>
@@ -172,7 +280,7 @@ export default async function ThesisDetailPage({
           </div>
           <ul className="mt-3 space-y-3">
             {supporting.map((a) => (
-              <AssumptionRow key={a.id} a={a} />
+              <AssumptionRow key={a.id} a={a} thesisId={thesis.id} />
             ))}
           </ul>
         </section>
