@@ -10,9 +10,14 @@ import {
 } from "./prompts";
 import type { DecomposedThesis } from "./types";
 
-const DECOMPOSE_MODEL = "gpt-5.4";
+export const DECOMPOSE_MODEL = "gpt-5.4";
 
-export async function decomposeMemo(memo: string): Promise<DecomposedThesis> {
+export interface DecomposeResult {
+  thesis: DecomposedThesis;
+  usage: { model: string; inputTokens: number; outputTokens: number };
+}
+
+export async function decomposeMemo(memo: string): Promise<DecomposeResult> {
   const client = getOpenAI();
 
   const completion = await client.chat.completions.create({
@@ -49,5 +54,12 @@ export async function decomposeMemo(memo: string): Promise<DecomposedThesis> {
     throw new Error("The decomposition was missing its assumptions.");
   }
 
-  return parsed;
+  return {
+    thesis: parsed,
+    usage: {
+      model: DECOMPOSE_MODEL,
+      inputTokens: completion.usage?.prompt_tokens ?? 0,
+      outputTokens: completion.usage?.completion_tokens ?? 0,
+    },
+  };
 }

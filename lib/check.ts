@@ -10,7 +10,7 @@ import {
 } from "./prompts";
 import type { CheckResult, AssumptionStatus } from "./types";
 
-const CHECK_MODEL = "gpt-5.4-mini";
+export const CHECK_MODEL = "gpt-5.4-mini";
 
 const VALID_STATUS: readonly AssumptionStatus[] = [
   "holding",
@@ -27,7 +27,15 @@ export interface CheckInput {
 }
 
 /** Assess a single assumption against current reality. Throws on model/API failure. */
-export async function checkAssumption(input: CheckInput): Promise<CheckResult> {
+export interface CheckUsage {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export async function checkAssumption(
+  input: CheckInput,
+): Promise<CheckResult & { usage: CheckUsage }> {
   const client = getOpenAI();
 
   const completion = await client.chat.completions.create({
@@ -64,5 +72,10 @@ export async function checkAssumption(input: CheckInput): Promise<CheckResult> {
     status: parsed.status,
     reason: typeof parsed.reason === "string" ? parsed.reason : "",
     source: parsed.source && parsed.source.trim().length > 0 ? parsed.source : null,
+    usage: {
+      model: CHECK_MODEL,
+      inputTokens: completion.usage?.prompt_tokens ?? 0,
+      outputTokens: completion.usage?.completion_tokens ?? 0,
+    },
   };
 }
