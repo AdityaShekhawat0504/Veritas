@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
+import { Logo } from "@/components/Logo";
 
 export const metadata = { title: "Sign in · Veritas" };
 
@@ -9,26 +10,33 @@ export default async function SignInPage() {
   if (session?.user) redirect("/");
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col items-center justify-center">
-      <div className="w-full rounded-2xl border border-border bg-surface p-8 shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 place-items-center rounded-md bg-accent-soft text-accent ring-1 ring-inset ring-accent/30">
-            <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3 4 6v6c0 4.5 3.4 7.5 8 9 4.6-1.5 8-4.5 8-9V6l-8-3Z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </span>
-          <span className="text-base font-semibold tracking-tight text-ink">
-            Veritas <span className="text-ink-faint">IC</span>
-          </span>
-        </div>
-
-        <h1 className="mt-6 text-xl font-semibold tracking-tight text-ink">
-          Sign in
+    <div className="mx-auto grid min-h-[70vh] max-w-5xl items-center gap-12 lg:grid-cols-2">
+      <div className="hidden lg:block">
+        <h1 className="text-3xl font-semibold leading-tight tracking-tight text-ink">
+          The monitoring layer for your investment theses.
         </h1>
+        <ul className="mt-6 space-y-4 text-sm text-ink-muted">
+          {[
+            ["Structure", "Paste a memo. Get the claim, the load-bearing assumptions and their evidence."],
+            ["Monitor", "Each assumption is checked against current sources, with every citation shown."],
+            ["Record", "Integrity score, full check history and your overrides: a dated decision record."],
+          ].map(([t, d]) => (
+            <li key={t} className="flex gap-3">
+              <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent" />
+              <span>
+                <span className="font-medium text-ink">{t}. </span>
+                {d}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="w-full rounded-2xl border border-border bg-surface p-8 shadow-2xl shadow-black/30">
+        <Logo size="lg" />
+        <h2 className="mt-6 text-xl font-semibold tracking-tight text-ink">Sign in to Veritas</h2>
         <p className="mt-1.5 text-sm text-ink-muted">
-          Turn an investment memo into a structured, monitorable thesis. Sign in
-          to see and check your own theses.
+          Your theses are private to your account. Nothing you paste is shared.
         </p>
 
         <form
@@ -51,6 +59,10 @@ export default async function SignInPage() {
             Continue with Google
           </button>
         </form>
+        <p className="mt-6 text-xs leading-relaxed text-ink-faint">
+          Veritas reports on the assumptions behind your decisions. It is not investment advice.
+          See <a href="/privacy" className="underline hover:text-ink-muted">Privacy</a>.
+        </p>
       </div>
     </div>
   );
