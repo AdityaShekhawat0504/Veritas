@@ -5,6 +5,8 @@
 import type { NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 
+const PUBLIC_PATHS = new Set(["/", "/signin", "/privacy", "/imprint"]);
+
 export const authConfig = {
   providers: [Google],
   pages: { signIn: "/signin" },
@@ -13,7 +15,9 @@ export const authConfig = {
   trustHost: true,
   callbacks: {
     // Runs in middleware for every matched route — gate access on a session.
-    authorized({ auth }) {
+    // Public pages: landing, sign-in, legal. Everything else needs a session.
+    authorized({ auth, request }) {
+      if (PUBLIC_PATHS.has(request.nextUrl.pathname)) return true;
       return !!auth?.user;
     },
     // Carry the user id from the adapter user (sign-in) through the JWT into

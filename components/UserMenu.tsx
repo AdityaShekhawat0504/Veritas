@@ -30,7 +30,7 @@ export async function UserMenu() {
       <form
         action={async () => {
           "use server";
-          await signOut({ redirectTo: "/signin" });
+          await signOut({ redirectTo: "/" });
         }}
       >
         <button
