@@ -17,7 +17,10 @@ export const authConfig = {
     // Runs in middleware for every matched route — gate access on a session.
     // Public pages: landing, sign-in, legal. Everything else needs a session.
     authorized({ auth, request }) {
-      if (PUBLIC_PATHS.has(request.nextUrl.pathname)) return true;
+      const path = request.nextUrl.pathname;
+      if (PUBLIC_PATHS.has(path)) return true;
+      // The cron route authenticates itself with CRON_SECRET.
+      if (path.startsWith("/api/cron/")) return true;
       return !!auth?.user;
     },
     // Carry the user id from the adapter user (sign-in) through the JWT into
