@@ -2,25 +2,25 @@
 
 /* ---- Design tokens: a calm, product-grade dark fintech palette ---- */
 @theme {
-  --color-canvas: #0a0c10;
-  --color-surface: #12151c;
-  --color-surface-2: #181c25;
-  --color-border: #232834;
-  --color-border-strong: #2f3543;
+  --color-canvas: #090b0f;
+  --color-surface: #11141b;
+  --color-surface-2: #171b24;
+  --color-border: #222733;
+  --color-border-strong: #2e3442;
 
-  --color-ink: #e9edf4;
-  --color-ink-muted: #9aa4b6;
-  --color-ink-faint: #5f6979;
+  --color-ink: #edf1f7;
+  --color-ink-muted: #a6afbf;
+  --color-ink-faint: #737d8f;
 
-  --color-accent: #5b8cff;
-  --color-accent-soft: #1a2541;
+  --color-accent: #6b96ff;
+  --color-accent-soft: #19233d;
 
   --color-holding: #34d399;
   --color-weakening: #fbbf24;
   --color-contradicted: #f87171;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    Helvetica, Arial, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 html,
@@ -29,10 +29,25 @@ body {
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Soft top glow behind every page. */
+body {
+  background-image: radial-gradient(
+    ellipse 80% 40% at 50% -10%,
+    rgb(107 150 255 / 0.09),
+    transparent 70%
+  );
+  background-repeat: no-repeat;
 }
 
 /* thin, unobtrusive scrollbars to match the dark surface */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;
+}
+
+::selection {
+  background: rgb(107 150 255 / 0.3);
 }

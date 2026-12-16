@@ -1,39 +1,30 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Inter } from "next/font/google";
 import { auth } from "@/lib/auth";
 import { UserMenu } from "@/components/UserMenu";
+import { Logo } from "@/components/Logo";
 import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Veritas",
-  description: "Turn an investment memo into a structured, monitorable thesis.",
+  description:
+    "Veritas turns an investment memo into assumptions it monitors with cited sources, and tells you when the reason you invested stops being true.",
 };
 
-export default async function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   const signedIn = !!session?.user;
 
   return (
-    <html lang="en">
-      <body className="min-h-screen font-sans antialiased">
-        <header className="sticky top-0 z-20 border-b border-border bg-canvas/80 backdrop-blur">
-          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
-            <Link href={signedIn ? "/" : "/signin"} className="group flex items-center gap-2.5">
-              <span className="grid h-7 w-7 place-items-center rounded-md bg-accent-soft text-accent ring-1 ring-inset ring-accent/30">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 3 4 6v6c0 4.5 3.4 7.5 8 9 4.6-1.5 8-4.5 8-9V6l-8-3Z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </span>
-              <span className="text-sm font-semibold tracking-tight text-ink">
-                Veritas <span className="text-ink-faint">IC</span>
-              </span>
-            </Link>
-            {signedIn && (
+    <html lang="en" className={inter.variable}>
+      <body className="flex min-h-screen flex-col font-sans antialiased">
+        <header className="sticky top-0 z-20 border-b border-border/80 bg-canvas/75 backdrop-blur-md">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+            <Logo href="/" />
+            {signedIn ? (
               <div className="flex items-center gap-3">
                 <nav className="flex items-center gap-1 text-sm">
                   <Link
@@ -44,7 +35,7 @@ export default async function RootLayout({
                   </Link>
                   <Link
                     href="/thesis/new"
-                    className="rounded-md bg-accent px-3 py-1.5 font-medium text-white shadow-sm transition-colors hover:bg-accent/90"
+                    className="rounded-md bg-accent px-3.5 py-1.5 font-medium text-white shadow-sm shadow-accent/20 transition-colors hover:bg-accent/90"
                   >
                     New thesis
                   </Link>
@@ -52,10 +43,34 @@ export default async function RootLayout({
                 <div className="h-5 w-px bg-border" />
                 <UserMenu />
               </div>
+            ) : (
+              <Link
+                href="/signin"
+                className="rounded-md border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors hover:border-accent/50 hover:text-accent"
+              >
+                Sign in
+              </Link>
             )}
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10">{children}</main>
+
+        <footer className="border-t border-border/80">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-6 text-xs text-ink-faint sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              Veritas reports on the assumptions behind your decisions. It is not investment advice.
+            </span>
+            <nav className="flex gap-4">
+              <Link href="/privacy" className="hover:text-ink-muted">
+                Privacy
+              </Link>
+              <Link href="/imprint" className="hover:text-ink-muted">
+                Imprint
+              </Link>
+            </nav>
+          </div>
+        </footer>
       </body>
     </html>
   );
