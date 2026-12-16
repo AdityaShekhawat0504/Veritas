@@ -80,6 +80,9 @@ export interface Thesis {
   horizon: string;
   conviction: Conviction;
   integrityScore: number;
+  checkFrequency: "OFF" | "DAILY" | "WEEKLY";
+  nextCheckAt: Date | null;
+  lastCheckedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

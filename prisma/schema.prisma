@@ -21,6 +21,9 @@ model Thesis {
   horizon        String // e.g. "12 months"
   conviction     String // "low" | "medium" | "high"
   integrityScore Int      @default(100)
+  checkFrequency CheckFrequency @default(WEEKLY)
+  nextCheckAt    DateTime?
+  lastCheckedAt  DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -29,8 +32,16 @@ model Thesis {
   decision    Decision?
   checks      Check[]
   events      ThesisEvent[]
+  alerts      Alert[]
 
   @@index([userId])
+  @@index([checkFrequency, nextCheckAt])
+}
+
+enum CheckFrequency {
+  OFF
+  DAILY
+  WEEKLY
 }
 
 model Assumption {
@@ -154,6 +165,40 @@ model ThesisEvent {
   @@index([thesisId, createdAt])
 }
 
+// ---- Monitoring ----
+
+enum AlertType {
+  CRITICAL_CONTRADICTED
+  STATUS_WORSENED
+  SCORE_DROP
+}
+
+model Alert {
+  id        String    @id @default(cuid())
+  userId    String
+  thesisId  String
+  type      AlertType
+  message   String
+  data      Json      @default("{}")
+  emailedAt DateTime?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thesis Thesis @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model UserSettings {
+  userId             String  @id
+  emailAlerts        Boolean @default(true)
+  scoreDropThreshold Int     @default(10)
+  weeklyDigest       Boolean @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 // ---- Cost control ----
 
 enum UsageKind {
@@ -192,6 +237,8 @@ model User {
   sessions  Session[]
   theses    Thesis[]
   usageLogs UsageLog[]
+  alerts    Alert[]
+  settings  UserSettings?
 }
 
 model Account {
