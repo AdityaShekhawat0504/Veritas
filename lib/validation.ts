@@ -41,6 +41,9 @@ export const thesisBody = z.object({
       z.object({
         text: text(1_000),
         criticality: z.enum(["critical", "supporting"]),
+        category: z
+          .enum(["COMPANY", "INDUSTRY", "MACRO", "REGULATORY", "VALUATION", "OTHER"])
+          .default("OTHER"),
         evidence: z
           .array(z.object({ text: text(1_000), source: optionalText(500) }))
           .max(20),
@@ -51,6 +54,16 @@ export const thesisBody = z.object({
 });
 
 export type ThesisBody = z.infer<typeof thesisBody>;
+
+/** Set an override (status + note) or remove it (status null). */
+export const overrideBody = z.union([
+  z.object({
+    assumptionId: text(64),
+    status: z.enum(["holding", "weakening", "contradicted"]),
+    note: text(1_000).describe("Why you are overriding the check"),
+  }),
+  z.object({ assumptionId: text(64), status: z.null(), note: z.string().optional() }),
+]);
 
 /** Parse a JSON request body. Returns the data or a user-facing error message. */
 export async function parseBody<T>(

@@ -4,12 +4,14 @@
 // v1: every query is scoped by userId. A user can only ever read or mutate
 // their own theses; ownership is enforced here, not just in the UI.
 
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import type {
   ThesisCardData,
   ThesisWithRelations,
   DecomposedThesis,
   AssumptionStatus,
+  CheckOutcome,
+  Criticality,
 } from "./types";
 import { computeIntegrityScore } from "./score";
 import { SAMPLE_THESES, buildSampleCreateData } from "./sampleTheses";
@@ -44,7 +46,10 @@ export async function getThesisById(
     include: {
       assumptions: {
         orderBy: [{ criticality: "asc" }, { id: "asc" }],
-        include: { evidence: true },
+        include: {
+          evidence: true,
+          checks: { orderBy: { createdAt: "desc" }, take: 20 },
+        },
       },
       decision: true,
       checks: { orderBy: { createdAt: "asc" } },
@@ -81,6 +86,7 @@ export async function createThesis(
         create: input.assumptions.map((a) => ({
           text: a.text,
           criticality: a.criticality,
+          category: a.category,
           status: "holding",
           evidence: {
             create: a.evidence.map((e) => ({ text: e.text, source: e.source })),
@@ -88,69 +94,212 @@ export async function createThesis(
         })),
       },
       checks: { create: { score: initialScore } },
+      events: {
+        create: { userId, type: "CREATED", data: { assumptions: input.assumptions.length } },
+      },
     },
   });
   return thesis.id;
 }
 
-export interface AssumptionCheckUpdate {
-  assumptionId: string;
-  status: AssumptionStatus;
-  reason: string;
-  source: string | null;
+/** The result of checking one assumption: an outcome, or the error that stopped it. */
+export type AssumptionCheckResult =
+  | { assumptionId: string; outcome: CheckOutcome; model: string }
+  | { assumptionId: string; error: string; model: string };
+
+/**
+ * Record one check run of a user's thesis. Append-only: writes a Check row, one
+ * AssumptionCheck row per assumption (AUTO or FAILED) and a CHECKED event, then
+ * refreshes the cached status fields and the integrity score.
+ * An assumption the user overrode keeps its override; the new result is stored
+ * in its history for the user to accept or ignore.
+ * Returns null if the thesis isn't the user's.
+ */
+export async function recordCheckRun(
+  thesisId: string,
+  userId: string,
+  results: AssumptionCheckResult[],
+  trigger: "MANUAL" | "SCHEDULED" = "MANUAL",
+): Promise<{ score: number; previousScore: number } | null> {
+  return prisma.$transaction(async (tx) => {
+    const thesis = await tx.thesis.findFirst({
+      where: { id: thesisId, userId },
+      include: {
+        assumptions: { select: { id: true, criticality: true, status: true, overridden: true } },
+      },
+    });
+    if (!thesis) return null;
+
+    const owned = new Map(thesis.assumptions.map((a) => [a.id, a]));
+    const applicable = results.filter((r) => owned.has(r.assumptionId));
+    const nextStatus = new Map(thesis.assumptions.map((a) => [a.id, a.status as AssumptionStatus]));
+    for (const r of applicable) {
+      if ("outcome" in r && !owned.get(r.assumptionId)!.overridden) {
+        nextStatus.set(r.assumptionId, r.outcome.status);
+      }
+    }
+    const score = computeIntegrityScore(
+      thesis.assumptions.map((a) => ({
+        criticality: a.criticality as Criticality,
+        status: nextStatus.get(a.id)!,
+      })),
+    );
+    const previousScore = thesis.integrityScore;
+    const now = new Date();
+
+    const check = await tx.check.create({
+      data: { thesisId, score, previousScore, trigger },
+    });
+
+    for (const r of applicable) {
+      const current = owned.get(r.assumptionId)!;
+      if ("outcome" in r) {
+        const o = r.outcome;
+        await tx.assumptionCheck.create({
+          data: {
+            assumptionId: r.assumptionId,
+            checkId: check.id,
+            kind: "AUTO",
+            status: o.status,
+            reason: o.reason,
+            confidence: o.confidence,
+            sources: o.sources as unknown as Prisma.InputJsonValue,
+            verified: o.verified,
+            model: r.model,
+          },
+        });
+        await tx.assumption.update({
+          where: { id: r.assumptionId },
+          data: current.overridden
+            ? { lastChecked: now }
+            : {
+                status: o.status,
+                reason: o.reason,
+                source: o.sources[0]?.url ?? null,
+                confidence: o.confidence,
+                verified: o.verified,
+                lastChecked: now,
+              },
+        });
+      } else {
+        await tx.assumptionCheck.create({
+          data: {
+            assumptionId: r.assumptionId,
+            checkId: check.id,
+            kind: "FAILED",
+            status: current.status,
+            reason: "The check could not be completed; the previous status was kept.",
+            model: r.model,
+          },
+        });
+      }
+    }
+
+    await tx.thesis.update({ where: { id: thesisId }, data: { integrityScore: score } });
+    await tx.thesisEvent.create({
+      data: {
+        thesisId,
+        userId,
+        type: "CHECKED",
+        data: {
+          trigger,
+          score,
+          previousScore,
+          checked: applicable.filter((r) => "outcome" in r).length,
+          failed: applicable.filter((r) => "error" in r).length,
+        },
+      },
+    });
+    return { score, previousScore };
+  });
 }
 
 /**
- * Apply a batch of per-assumption check results to one of the user's theses:
- * update each assumption's status/reason/source/lastChecked, recompute the
- * integrity score, and record a new Check row. Returns the refreshed thesis,
- * or null if the thesis isn't the user's.
+ * The user sets an assumption's status by hand (status + note), or removes
+ * their override (status null), which restores the latest automatic result.
+ * Writes an OVERRIDE history row, an OVERRIDDEN event and a new score point.
+ * Returns null if the assumption isn't in one of the user's theses.
  */
-export async function applyCheckResults(
-  thesisId: string,
+export async function overrideAssumption(
   userId: string,
-  results: AssumptionCheckUpdate[],
-): Promise<ThesisWithRelations | null> {
-  const thesis = await prisma.thesis.findFirst({
-    where: { id: thesisId, userId },
-    include: { assumptions: { select: { id: true, criticality: true, status: true } } },
-  });
-  if (!thesis) return null;
+  thesisId: string,
+  assumptionId: string,
+  override: { status: AssumptionStatus; note: string } | null,
+): Promise<{ score: number } | null> {
+  return prisma.$transaction(async (tx) => {
+    const thesis = await tx.thesis.findFirst({
+      where: { id: thesisId, userId },
+      include: { assumptions: { select: { id: true, criticality: true, status: true } } },
+    });
+    const target = thesis?.assumptions.find((a) => a.id === assumptionId);
+    if (!thesis || !target) return null;
 
-  // Only accept results for assumptions that actually belong to this thesis.
-  const owned = new Map(thesis.assumptions.map((a) => [a.id, a]));
-  const applicable = results.filter((r) => owned.has(r.assumptionId));
-  const byId = new Map(applicable.map((r) => [r.assumptionId, r]));
-  const now = new Date();
-
-  // The recomputed score uses each assumption's *new* status where checked.
-  const nextScore = computeIntegrityScore(
-    thesis.assumptions.map((a) => ({
-      criticality: a.criticality as "critical" | "supporting",
-      status: (byId.get(a.id)?.status ?? a.status) as AssumptionStatus,
-    })),
-  );
-
-  await prisma.$transaction([
-    ...applicable.map((r) =>
-      prisma.assumption.update({
-        where: { id: r.assumptionId },
+    let newStatus: AssumptionStatus;
+    if (override) {
+      newStatus = override.status;
+      await tx.assumptionCheck.create({
         data: {
-          status: r.status,
-          reason: r.reason,
-          source: r.source,
-          lastChecked: now,
+          assumptionId,
+          kind: "OVERRIDE",
+          status: override.status,
+          reason: override.note,
+          overrideNote: override.note,
+          verified: false,
         },
-      }),
-    ),
-    prisma.check.create({ data: { thesisId, score: nextScore } }),
-    prisma.thesis.update({
-      where: { id: thesisId },
-      data: { integrityScore: nextScore },
-    }),
-  ]);
+      });
+      await tx.assumption.update({
+        where: { id: assumptionId },
+        data: { status: newStatus, overridden: true, reason: override.note },
+      });
+    } else {
+      const latestAuto = await tx.assumptionCheck.findFirst({
+        where: { assumptionId, kind: "AUTO" },
+        orderBy: { createdAt: "desc" },
+      });
+      newStatus = (latestAuto?.status as AssumptionStatus) ?? (target.status as AssumptionStatus);
+      await tx.assumption.update({
+        where: { id: assumptionId },
+        data: latestAuto
+          ? {
+              status: newStatus,
+              overridden: false,
+              reason: latestAuto.reason,
+              confidence: latestAuto.confidence,
+              verified: latestAuto.verified,
+              source:
+                (latestAuto.sources as unknown as { url: string }[] | null)?.[0]?.url ?? null,
+            }
+          : { overridden: false },
+      });
+    }
 
-  return getThesisById(thesisId, userId);
+    const previousScore = thesis.integrityScore;
+    const score = computeIntegrityScore(
+      thesis.assumptions.map((a) => ({
+        criticality: a.criticality as Criticality,
+        status: a.id === assumptionId ? newStatus : (a.status as AssumptionStatus),
+      })),
+    );
+    if (score !== previousScore) {
+      await tx.check.create({ data: { thesisId, score, previousScore, trigger: "MANUAL" } });
+      await tx.thesis.update({ where: { id: thesisId }, data: { integrityScore: score } });
+    }
+    await tx.thesisEvent.create({
+      data: {
+        thesisId,
+        userId,
+        type: "OVERRIDDEN",
+        data: {
+          assumptionId,
+          from: target.status,
+          to: newStatus,
+          note: override?.note ?? null,
+          cleared: override === null,
+        },
+      },
+    });
+    return { score };
+  });
 }
 
 /** True if the user already has at least one thesis (drives the empty state). */
