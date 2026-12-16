@@ -24,10 +24,11 @@ model Thesis {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   assumptions Assumption[]
   decision    Decision?
   checks      Check[]
+  events      ThesisEvent[]
 
   @@index([userId])
 }
@@ -39,11 +40,16 @@ model Assumption {
   criticality String // "critical" | "supporting"
   status      String // "holding" | "weakening" | "contradicted"
   reason      String?
-  source      String?
+  source      String? // legacy single source; first cited URL since v2
   lastChecked DateTime?
+  category    AssumptionCategory @default(OTHER)
+  confidence  CheckConfidence?
+  verified    Boolean            @default(false) // latest check had a citation
+  overridden  Boolean            @default(false) // status set by the user
 
   evidence Evidence[]
-  thesis   Thesis     @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  checks   AssumptionCheck[]
+  thesis   Thesis            @relation(fields: [thesisId], references: [id], onDelete: Cascade)
 }
 
 model Evidence {
@@ -64,13 +70,88 @@ model Decision {
   thesis Thesis @relation(fields: [thesisId], references: [id], onDelete: Cascade)
 }
 
+// One row per check run of a thesis (also the score history).
 model Check {
-  id        String   @id @default(cuid())
+  id            String       @id @default(cuid())
+  thesisId      String
+  score         Int
+  previousScore Int?
+  trigger       CheckTrigger @default(MANUAL)
+  createdAt     DateTime     @default(now())
+
+  thesis           Thesis            @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  assumptionChecks AssumptionCheck[]
+}
+
+enum AssumptionCategory {
+  COMPANY
+  INDUSTRY
+  MACRO
+  REGULATORY
+  VALUATION
+  OTHER
+}
+
+enum CheckConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum CheckTrigger {
+  MANUAL
+  SCHEDULED
+}
+
+enum AssumptionCheckKind {
+  AUTO // a model check with web search
+  OVERRIDE // the user set the status
+  FAILED // the check errored; status unchanged
+}
+
+// Append-only history: one row per assumption per check run, plus overrides.
+model AssumptionCheck {
+  id           String              @id @default(cuid())
+  assumptionId String
+  checkId      String?
+  kind         AssumptionCheckKind
+  status       String // "holding" | "weakening" | "contradicted"
+  reason       String
+  confidence   CheckConfidence?
+  sources      Json                @default("[]") // [{ url, title }] from url_citation annotations only
+  verified     Boolean             @default(false)
+  overrideNote String?
+  model        String?
+  createdAt    DateTime            @default(now())
+
+  assumption Assumption @relation(fields: [assumptionId], references: [id], onDelete: Cascade)
+  check      Check?     @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+  @@index([assumptionId, createdAt])
+}
+
+enum ThesisEventType {
+  CREATED
+  EDITED
+  CHECKED
+  OVERRIDDEN
+  ALERTED
+  CLOSED
+  EXPORTED
+}
+
+// Append-only audit log of everything that happens to a thesis.
+model ThesisEvent {
+  id        String          @id @default(cuid())
   thesisId  String
-  score     Int
-  createdAt DateTime @default(now())
+  userId    String
+  type      ThesisEventType
+  data      Json            @default("{}")
+  createdAt DateTime        @default(now())
 
   thesis Thesis @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+
+  @@index([thesisId, createdAt])
 }
 
 // ---- Cost control ----

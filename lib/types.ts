@@ -5,6 +5,34 @@ export type Direction = "long" | "short" | "hold";
 export type Conviction = "low" | "medium" | "high";
 export type Criticality = "critical" | "supporting";
 export type AssumptionStatus = "holding" | "weakening" | "contradicted";
+export type AssumptionCategory =
+  | "COMPANY"
+  | "INDUSTRY"
+  | "MACRO"
+  | "REGULATORY"
+  | "VALUATION"
+  | "OTHER";
+export type CheckConfidence = "LOW" | "MEDIUM" | "HIGH";
+export type AssumptionCheckKind = "AUTO" | "OVERRIDE" | "FAILED";
+
+/** A web source, taken only from the model's url_citation annotations. */
+export interface Source {
+  url: string;
+  title: string;
+}
+
+/** One entry in an assumption's check history. */
+export interface AssumptionCheckEntry {
+  id: string;
+  kind: AssumptionCheckKind;
+  status: AssumptionStatus;
+  reason: string;
+  confidence: CheckConfidence | null;
+  sources: Source[];
+  verified: boolean;
+  overrideNote: string | null;
+  createdAt: Date;
+}
 
 export interface Evidence {
   id: string;
@@ -22,7 +50,12 @@ export interface Assumption {
   reason: string | null;
   source: string | null;
   lastChecked: Date | null;
+  category: AssumptionCategory;
+  confidence: CheckConfidence | null;
+  verified: boolean;
+  overridden: boolean;
   evidence: Evidence[];
+  checks: AssumptionCheckEntry[];
 }
 
 export interface Decision {
@@ -73,13 +106,17 @@ export interface DecomposedThesis {
   assumptions: {
     text: string;
     criticality: Criticality;
+    category: AssumptionCategory;
     evidence: { text: string; source: string | null }[];
   }[];
 }
 
-/** Shape returned by the per-assumption check LLM call. */
-export interface CheckResult {
+/** Result of checking one assumption with web search (see lib/check.ts). */
+export interface CheckOutcome {
   status: AssumptionStatus;
   reason: string;
-  source: string | null;
+  confidence: CheckConfidence;
+  sources: Source[];
+  /** True only if at least one cited source backs the result. */
+  verified: boolean;
 }
